@@ -23,6 +23,8 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 # Local application imports
+from config import INVITE_URL
+from dico import Dico
 from fonctions import (
     IS_PRIME_LIMIT,
     crypting,
@@ -32,7 +34,6 @@ from fonctions import (
     is_prime,
     nbInStr,
     strToInt,
-    verifAlphabet,
 )
 from pokedex_logic import TOTAL_BADGES, TOTAL_SPECIES
 from storage import atomic_write_json, atomic_write_text, remove_stale_temp_files
@@ -48,7 +49,6 @@ logging.getLogger('requests').setLevel(logging.WARNING)
 load_dotenv()
 
 # ID : 653563141002756106
-# https://discordapp.com/oauth2/authorize?&client_id=653563141002756106&scope=bot&permissions=8
 
 parser = argparse.ArgumentParser(
     prog='Le p\'tit bot',
@@ -71,6 +71,8 @@ bot = commands.Bot(command_prefix="--",
 # Leftovers of writes interrupted by a crash
 for folder in ("txt", "data"):
     remove_stale_temp_files(folder)
+
+dico = Dico()
 
 with open("txt/tg.txt", "r+") as tgFile:
     nbtg: int = int(tgFile.readlines()[0])
@@ -191,6 +193,10 @@ def build_pokepedia_url(pokemon_name: str) -> str:
 # Discord messages are capped at 2000 characters
 MAX_RESULT_DIGITS = 1990
 
+# Most words sent by --randomWord: every word of the dico is under 27 characters,
+# so the answer always fits in one message
+MAX_RANDOM_WORDS = 70
+
 # Biggest network accepted by --dhcp (a /22)
 DHCP_MAX_ADDRESSES = 1024
 
@@ -279,7 +285,7 @@ async def on_ready():
 
     try:
         # Get total count of pokemons from API
-        all_tyradex = Tyradex.Pokemon.all()
+        all_tyradex = await asyncio.to_thread(Tyradex.Pokemon.all)
         api_count = len(all_tyradex)
 
         cached_pokemons = load_pokemon_cache()
@@ -328,6 +334,8 @@ async def on_command_error(ctx, error):
         await ctx.send(f"❌ Argument invalide. Vérifie la syntaxe de la commande.")
     elif isinstance(error, commands.MissingPermissions):
         await ctx.send("❌ Tu n'as pas les droits pour utiliser cette commande.")
+    elif isinstance(error, commands.BotMissingPermissions):
+        await ctx.send(f"❌ Il me manque des permissions : {', '.join(error.missing_permissions)}")
     elif isinstance(error, commands.NoPrivateMessage):
         await ctx.send("❌ Cette commande ne fonctionne que dans un serveur.")
     else:
@@ -343,6 +351,9 @@ async def on_app_command_error(interaction: discord.Interaction, error: discord.
         await interaction.response.send_message(
             f"⏳ Cette commande est en cooldown. Réessaie dans {remaining} seconde{'s' if remaining > 1 else ''}.",
             ephemeral=True)
+    elif isinstance(error, discord.app_commands.BotMissingPermissions):
+        await interaction.response.send_message(
+            f"❌ Il me manque des permissions : {', '.join(error.missing_permissions)}", ephemeral=True)
     else:
         logger.error(f"Slash command error: {error}", exc_info=error)
 
@@ -371,6 +382,11 @@ async def on_message(message):
 
     if message.author.bot: return
 
+    # Private messages: commands only, the reactions below need a server
+    if message.guild is None:
+        await bot.process_commands(message)
+        return
+
     with open("txt/bans.txt", "r+") as bansFile:
         bansLines = bansFile.read().split('\n')
 
@@ -381,35 +397,10 @@ async def on_message(message):
         await bot.process_commands(message)
         return
 
-    # open and stock the dico, with a lot of words
-    with open("txt/dico.txt", "r+", encoding="utf-8") as dicoFile:
-        dicoLines = dicoFile.readlines()
-    dicoSize = len(dicoLines)
-
-    # expansion of the dico, with words of every messages (stock only words, never complete message)
+    # expansion of the dico, with words of every messages (see dico.py for the privacy rules)
     # we don't want a specific bot (from a friend) to expand the dico => don't know who but it's ok ^^
     if message.author.id != 696099307706777610 and not MESSAGE.startswith("--"):
-
-        # Split message into words
-        words = MESSAGE.split()
-
-        for word in words:
-            # Remove punctuation but keep apostrophes and alphabetic characters
-            clean_word = word.lower().strip()
-
-            # Filter valid words: length < 27
-            # Note: verifAlphabet will reject words with apostrophes, so we skip it for words with apostrophes
-            if clean_word and len(clean_word) < 27:
-                if verifAlphabet(clean_word):
-                    word_with_newline = clean_word + "\n"
-                    if word_with_newline not in dicoLines:
-                        logger.info(f"{user.name} - {message.guild.name} - nouveau mot : {clean_word}")
-                        dicoLines.append(word_with_newline)
-
-    newDico = sorted(set(dicoLines))
-    if len(newDico) > dicoSize:
-        logger.info(f"Saving Dico.... Total words : {len(newDico)}")
-        atomic_write_text("txt/dico.txt", "".join(newDico), encoding="utf-8")
+        dico.learn(MESSAGE, user.id, message.guild.id)
 
     # stock file full of insults (yes I know...)
     with open("txt/insultes.txt", "r+", encoding="utf-8") as fichierInsulte:
@@ -514,24 +505,15 @@ async def on_message(message):
     # send 5 randoms words from the dico
     if MESSAGE == "--random":
         logger.info(f"{user.name} - {message.guild.name} - A généré une phrase aléatoire")
-        text = ""
-        rd_dico = dicoLines
-        random.shuffle(rd_dico)
-        for i in range(5):
-            text += rd_dico[i]
-            if i != 4:
-                text += " "
-        text += "."
-        text = text.replace("\n", "")
-        if text:
-            text = text[0].upper() + text[1:]
+        text = " ".join(random.sample(dico.words, 5)) + "."
+        text = text[0].upper() + text[1:]
         await channel.send(text)
         return
 
     # send the number of words stocked in the dico
     if MESSAGE == "--dico":
         logger.info(f"{user.name} - {message.guild.name} - A compter le nombe de mots du dico")
-        text = f"J'ai actuellement {str(len(dicoLines))} mots enregistrés, nickel"
+        text = f"J'ai actuellement {len(dico)} mots enregistrés, nickel"
         await channel.send(text)
         return
 
@@ -964,7 +946,6 @@ async def on_message(message):
 
             # waits for a message validating further instructions
             def check_count(m):
-                logger.info(m.content)
                 return (("3" in m.content or "trois" in m.content)
                         and m.channel == message.channel
                         and not m.content.startswith("http"))
@@ -1008,7 +989,7 @@ async def on_message(message):
                 await channel.send(random.choice(reponses))
             else:
                 logger.info(f"{user.name} - {message.guild.name} - S'est fait répondre avec le dico (ah)")
-                await channel.send(findAndReplace("a", dicoLines))
+                await channel.send(findAndReplace("a", dico.words))
 
         if MESSAGE == "oh" and rdnb >= 3:
             logger.info(f"{user.name} - {message.guild.name} - ")
@@ -1024,7 +1005,7 @@ async def on_message(message):
                 await channel.send(random.choice(reponses))
             else:
                 logger.info(f"{user.name} - {message.guild.name} - S'est fait répondre par le dico (oh)")
-                await channel.send(findAndReplace("o", dicoLines))
+                await channel.send(findAndReplace("o", dico.words))
 
         if MESSAGE == "eh" and rdnb >= 2:
             if rdnb >= 4:
@@ -1033,7 +1014,7 @@ async def on_message(message):
                 await channel.send(random.choice(reponses))
             else:
                 logger.info(f"{user.name} - {message.guild.name} - S'est fait répondre par le dico (eh)")
-                await channel.send(findAndReplace("é", dicoLines))
+                await channel.send(findAndReplace("é", dico.words))
 
         if MESSAGE.startswith("merci"):
             logger.info(f"{user.name} - {message.guild.name} - A dit merci")
@@ -1285,7 +1266,7 @@ async def on_message(message):
         if MESSAGE == "kanye":
             url = "https://api.kanye.rest/"
             try:
-                response = requests.get(url, timeout=5)
+                response = await asyncio.to_thread(requests.get, url, timeout=5)
                 kanye_quote = response.json()['quote']
                 embed = discord.Embed(
                     description="Kanye said",
@@ -1794,6 +1775,7 @@ async def on_message(message):
 @bot.command()  # delete 'nombre' messages
 @commands.guild_only()
 @commands.has_permissions(manage_messages=True)
+@commands.bot_has_permissions(manage_messages=True, read_message_history=True)
 @commands.cooldown(1, 10, commands.BucketType.user)  # 1 use per 10 seconds per user
 async def clear(ctx, nombre: int):
     if nombre <= 0:
@@ -1972,10 +1954,14 @@ async def sexestats(interaction: discord.Interaction):
 
 @bot.command()  # repeat the 'text', and delete the original message
 async def repeat(ctx, *text):
-    logger.info(f"{ctx.author.name} - A demandé de répéter {' '.join(text)} messages")
-    messages = ctx.channel.history(limit=1)
-    for message in messages:
-        await message.delete()
+    if not text:
+        await ctx.send("Répéter quoi ? Écris quelque chose après la commande")
+        return
+    logger.info(f"{ctx.author.name} - A demandé de répéter un message")
+    try:
+        await ctx.message.delete()
+    except (discord.Forbidden, discord.NotFound):
+        pass  # no permission (or private message), or already deleted: repeat anyway
     await ctx.send(" ".join(text))
 
 
@@ -1995,10 +1981,11 @@ async def crypt(ctx, *text):
         logger.info(f"{ctx.author.name} - A demandé de crypter sans rentrer de message")
         return
     mot = " ".join(text)
-    messages = [message async for message in ctx.channel.history(limit=1)]
-    for message in messages:
-        await message.delete()
-    logger.info(f"{ctx.author.name} - A demandé de crypter {mot} en {crypting(mot)}")
+    try:
+        await ctx.message.delete()
+    except (discord.Forbidden, discord.NotFound):
+        pass  # no permission (or private message), or already deleted: answer anyway
+    logger.info(f"{ctx.author.name} - A demandé de crypter un message")
     await ctx.send(f"||{mot}|| :\n" + crypting(mot))
 
 
@@ -2042,11 +2029,7 @@ async def randint(ctx, *text):
 @bot.command()  # send a random word from the dico, the first to write it wins
 async def game(ctx):
     logger.info(f"{ctx.author.name} - ")
-    with open("txt/dico.txt", "r+", encoding="utf-8") as dicoFile:
-        dicoLines = dicoFile.readlines()
-
-    mot = random.choice(dicoLines)
-    mot = mot.replace("\n", "")
+    mot = dico.random_word()
     text = f"Le premier à écrire **{mot}** a gagné"
     logger.info(f"A joué au jeu en devinant {mot}, ")
     reponse = await ctx.send(text)
@@ -2308,20 +2291,20 @@ async def isPrime(ctx, nb: int):
 
 
 @bot.command()  # send 'nb' random words of the dico, can repeat itself
+@commands.cooldown(3, 5, commands.BucketType.user)  # 3 uses per 5 seconds
 async def randomWord(ctx, nb: int):
+    if not 1 <= nb <= MAX_RANDOM_WORDS:
+        await ctx.send(f"Entre 1 et {MAX_RANDOM_WORDS} mots, pas plus, pas moins")
+        return
     logger.info(
         f"{ctx.author.name} - A demandé {nb} mots aléatoires dans le dico : ",
     )
-    with open("txt/dico.txt", "r+", encoding="utf-8") as dicoFile:
-        dicoLines = dicoFile.readlines()
-
     text = ""
     for i in range(nb):
-        text += random.choice(dicoLines)
+        text += dico.random_word()
         if i != nb - 1:
             text += " "
     text += "."
-    text = text.replace("\n", "")
     if text:
         text = text[0].upper() + text[1:]
     logger.info(text)
@@ -2544,7 +2527,7 @@ async def invite(ctx: discord.Interaction):
     )
     await ctx.response.send_message(
         "Invitez-moi 🥵 !\n"
-        "https://discordapp.com/oauth2/authorize?&client_id=653563141002756106&scope=bot&permissions=8"
+        f"{INVITE_URL}"
     )
 
 
@@ -3479,8 +3462,9 @@ async def ask(ctx: discord.Interaction, text: typing.Optional[str]):
 @bot.tree.command(name="skin", description="Minecraft ?")
 async def skin(ctx: discord.Interaction):
     url = "https://mskins.net"
+    await ctx.response.defer()  # Discord only waits 3 seconds for a first answer
     try:
-        response = requests.get(url + "/en/skins/random", timeout=8)
+        response = await asyncio.to_thread(requests.get, url + "/en/skins/random", timeout=8)
         soup = BeautifulSoup(response.text, "html.parser")
         anchors = soup.find_all("a")
         if len(anchors) <= 62:
@@ -3507,17 +3491,18 @@ async def skin(ctx: discord.Interaction):
         )
         embed.set_image(url=url + img)
         embed.set_footer(text="%s - by mskins.net" % author)
-        await ctx.response.send_message("Get skinned", embed=embed)
+        await ctx.followup.send("Get skinned", embed=embed)
     except Exception as e:
         logger.error(f"Skin command error: {e}")
-        await ctx.response.send_message("Impossible de charger un skin pour l'instant 😔")
+        await ctx.followup.send("Impossible de charger un skin pour l'instant 😔")
 
 @bot.tree.command(name="chat", description="😺")
 async def chat(ctx: discord.Interaction):
     url = "https://api.thecatapi.com/v1/images/search?limit=1"
+    await ctx.response.defer()
 
     try:
-        response = requests.get(url)
+        response = await asyncio.to_thread(requests.get, url, timeout=8)
 
         cat_url = response.json()[0]["url"]
 
@@ -3534,9 +3519,10 @@ async def chat(ctx: discord.Interaction):
         )
         embed.set_image(url=cat_url)
         embed.set_footer(text="chat - by thecatapi.com")
-        await ctx.response.send_message("😺", embed=embed)
-    except requests.exceptions.RequestException:
-        await ctx.response.send_message("Pas de chat, j'ai un problème... Désolé :(")
+        await ctx.followup.send("😺", embed=embed)
+    except Exception as e:
+        logger.error(f"Chat command error: {e}")
+        await ctx.followup.send("Pas de chat, j'ai un problème... Désolé :(")
 
 @bot.command()
 @commands.cooldown(1, 60, commands.BucketType.channel)  # 1 use per 60 seconds per channel
@@ -3616,11 +3602,12 @@ async def activity(ctx: discord.Interaction, participants: int):
     if participants > 0:
         url += f"?participants={participants}"
 
+    await ctx.response.defer()
     try:
-        response = requests.get(url, timeout=6)
+        response = await asyncio.to_thread(requests.get, url, timeout=6)
         data = response.json()
         if not isinstance(data, list) or len(data) == 0:
-            await ctx.response.send_message("Aucune activité trouvée pour ces critères 😕", ephemeral=True)
+            await ctx.followup.send("Aucune activité trouvée pour ces critères 😕")
             return
         activity = random.choice(data)
         author = ctx.user.display_name
@@ -3638,21 +3625,35 @@ async def activity(ctx: discord.Interaction, participants: int):
             "https://cdn.discordapp.com/avatars/653563141002756106/5e2ef5faf8773b5216aca6b8923ea87a.png",
         )
         embed.set_footer(text="provided by bored-api.appbrewery.com")
-        await ctx.response.send_message(embed=embed)
-    except Exception:
-        await ctx.response.send_message("Nan ca fonctionne, pas avec ces arguments à prior, c'est balo", ephemeral=True)
+        await ctx.followup.send(embed=embed)
+    except Exception as e:
+        logger.error(f"Activity command error: {e}")
+        await ctx.followup.send("Nan ca fonctionne, pas avec ces arguments à prior, c'est balo")
 
 @bot.tree.command(name="search", description="Cherche un mot dans mon dictionnaire")
 async def search(ctx: discord.Interaction, mot: str):
-    with open("txt/dico.txt", "r+", encoding="utf-8") as dico:
-        lines = dico.read().split('\n')
     guild_name = ctx.guild.name if ctx.guild else "DM"
-    if mot.lower() in lines:
+    if mot.lower() in dico:
         await ctx.response.send_message(f"Yup, j'ai la connaissance du terme \"{mot}\"")
         logger.info(f"{ctx.user.name} - {guild_name} - A demandé si '{mot}' existe, eh bien oui")
     else:
         await ctx.response.send_message(f"De quoi tu me parles ? C'est quoi \"{mot}\" ?")
         logger.info(f"{ctx.user.name} - {guild_name} - A demandé si '{mot}' existe, bah non")
+
+
+@bot.tree.command(name="collecte", description="Autorise ou non mon dictionnaire à apprendre les mots de ce serveur")
+@app_commands.describe(active="Est-ce que j'ai le droit d'apprendre des mots ici ?")
+@app_commands.guild_only()
+async def collecte(interaction: discord.Interaction, active: bool):
+    if not interaction.permissions.administrator:
+        await interaction.response.send_message("T'es pas admin, nananananère 😜", ephemeral=True)
+        return
+    dico.set_collection(interaction.guild_id, active)
+    logger.info(f"{interaction.guild_id} - Collecte des mots : {active}")
+    if active:
+        await interaction.response.send_message("Merci, je recommence à apprendre des mots ici 📖")
+    else:
+        await interaction.response.send_message("Promis, je n'apprends plus aucun mot sur ce serveur 🤐")
 
 
 def load_questions():

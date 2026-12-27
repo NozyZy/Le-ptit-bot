@@ -843,10 +843,9 @@ class PokemonStarterCog(commands.Cog):
                 old_bytes = None
                 if old_id:
                     try:
-                        old_bytes = requests.get(
-                            pokemon_artwork_url(old_id),
-                            timeout=5
-                        ).content
+                        old_bytes = (await asyncio.to_thread(
+                            requests.get, pokemon_artwork_url(old_id), timeout=5
+                        )).content
                     except Exception:
                         pass
 
@@ -881,10 +880,9 @@ class PokemonStarterCog(commands.Cog):
 
                 if new_id:
                     try:
-                        new_bytes = requests.get(
-                            pokemon_artwork_url(new_id),
-                            timeout=5
-                        ).content
+                        new_bytes = (await asyncio.to_thread(
+                            requests.get, pokemon_artwork_url(new_id), timeout=5
+                        )).content
                         await channel.send(
                             final_caption,
                             file=discord.File(io.BytesIO(new_bytes), filename="poke_new.png")
@@ -1130,6 +1128,7 @@ class PokemonStarterCog(commands.Cog):
 
     @app_commands.command(name="combat", description="Lancer un combat Pokémon")
     @app_commands.describe(adversaire="Joueur à défier")
+    @app_commands.checks.bot_has_permissions(create_public_threads=True, send_messages_in_threads=True)
     async def combat(self, interaction: discord.Interaction, adversaire: discord.Member):
         guild_id = str(interaction.guild.id)
 
@@ -1256,7 +1255,7 @@ class PokemonStarterCog(commands.Cog):
             color=discord.Color.red()
         )
 
-        vs_image = generate_versus_image(p1, p2)
+        vs_image = await asyncio.to_thread(generate_versus_image, p1, p2)
         embed.set_image(url="attachment://vs.png")
 
         await thread.send(embed=embed, file=discord.File(vs_image, filename="vs.png"))

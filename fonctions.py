@@ -37,7 +37,7 @@ async def is_prime(nb):
 def findAndReplace(letter, dico):
     reponse = "00"
     exceptions = ["y", "u", "n", "m", "i"]
-    while reponse[0] != letter or reponse[1] in exceptions:
+    while len(reponse) < 2 or reponse[0] != letter or reponse[1] in exceptions:
         reponse = random.choice(dico)
     reponse = reponse.replace(reponse[0], "", 1)
     return reponse
