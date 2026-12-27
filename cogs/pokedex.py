@@ -10,11 +10,13 @@ from pokedex_logic import (
     BADGES,
     BADGES_BY_ID,
     RARITY_EMOJIS,
+    RARITY_NAMES,
     CATEGORIES,
     SPECIES,
     TOTAL_BADGES,
     TOTAL_SPECIES,
     RollResult,
+    badges_by_rarity,
     caught_ids,
     get_entry,
     load_pokedex_data,
@@ -206,7 +208,7 @@ class PokedexCog(commands.Cog):
     @app_commands.describe(
         membre="Les badges de qui ?",
         categorie="Catégorie à ouvrir",
-        obtenus="Afficher uniquement les badges obtenus",
+        obtenus="Uniquement les badges obtenus, du plus courant au plus rare",
     )
     @app_commands.choices(
         categorie=[app_commands.Choice(name=c, value=c) for c in CATEGORIES]
@@ -247,36 +249,42 @@ class PokedexCog(commands.Cog):
         entry = get_entry(self.data, user_id) if user_id in self.data else get_entry({}, "")
         caught = caught_ids(entry)
 
-        badges = [
-            badge
-            for badge in BADGES
-            if not obtenus or entry["badges"].get(badge.id)
-        ]
+        # Earned badges are sorted and grouped by rarity, the full list by category
+        if obtenus:
+            scope = [b for b in BADGES if not categorie or b.category == categorie.value]
+            badges = badges_by_rarity([b for b in scope if entry["badges"].get(b.id)])
+            group_label = "ces raretés"
+            footer = "🥉 🥈 🥇 💎 🌟 du plus courant au plus rare"
+        else:
+            scope = BADGES
+            badges = sorted(BADGES, key=lambda b: CATEGORIES.index(b.category))
+            group_label = "ces catégories"
+            footer = "Classés par catégorie · Rareté : 🥉 < 🥈 < 🥇 < 💎 < 🌟"
+
+        def group_of(badge) -> str:
+            return f"{badge.emoji} {RARITY_NAMES[badge.rarity]}" if obtenus else badge.category
+
         header = f"🏅 **{len(entry['badges'])}/{TOTAL_BADGES}** badges"
 
         rows = []
-        for category in CATEGORIES:
-            for badge in badges:
-                if badge.category != category:
-                    continue
+        for badge in badges:
+            earned_date = entry["badges"].get(badge.id)
+            if earned_date:
+                name_cell = f"{badge.emoji} **{badge.name}**"
+                detail_cell = (
+                    f"{badge.description}\n📅 {format_date(earned_date)}"
+                )
+            elif badge.secret:
+                name_cell = "🔒 **???**"
+                detail_cell = "Badge secret"
+            else:
+                name_cell = f"🔒 **{badge.name}**"
+                detail_cell = badge.description
+                if badge.progress:
+                    done, target = badge.progress(entry, caught)
+                    detail_cell += f" ({done}/{target})"
 
-                earned_date = entry["badges"].get(badge.id)
-                if earned_date:
-                    name_cell = f"{badge.emoji} **{badge.name}**"
-                    detail_cell = (
-                        f"{badge.description}\n📅 {format_date(earned_date)}"
-                    )
-                elif badge.secret:
-                    name_cell = "🔒 **???**"
-                    detail_cell = "Badge secret"
-                else:
-                    name_cell = f"🔒 **{badge.name}**"
-                    detail_cell = badge.description
-                    if badge.progress:
-                        done, target = badge.progress(entry, caught)
-                        detail_cell += f" ({done}/{target})"
-
-                rows.append((category, name_cell, detail_cell))
+            rows.append((group_of(badge), name_cell, detail_cell))
 
         FIELD_MAX_CHARS = 256
         ROW_SEPARATOR = "\n"
@@ -321,7 +329,7 @@ class PokedexCog(commands.Cog):
             title_category = " · ".join(categories)
 
             category_badges = [
-                badge for badge in BADGES if badge.category in categories
+                badge for badge in scope if group_of(badge) in categories
             ]
             earned = sum(
                 1 for badge in category_badges
@@ -333,7 +341,7 @@ class PokedexCog(commands.Cog):
                 title=f"Badges de {member.display_name} — {title_category}",
                 description=(
                     f"{header} · {earned}/{total} badges obtenus "
-                    "dans ces catégories"
+                    f"dans {group_label}"
                 ),
                 color=discord.Color.gold(),
             )
@@ -371,8 +379,7 @@ class PokedexCog(commands.Cog):
         for number, embed in enumerate(pages, start=1):
             embed.set_footer(
                 text=(
-                    f"Page {number}/{len(pages)} · "
-                    "🥉 🥈 🥇 💎 🌟 du plus courant au plus rare"
+                    f"Page {number}/{len(pages)} · {footer}"
                 )
             )
 
@@ -399,8 +406,8 @@ class PokedexCog(commands.Cog):
             if member.bot:
                 continue
 
-            entry = get_entry(self.data, str(member.id))
-            earned_badges = entry["badges"]
+            # Read only: get_entry() would create an entry for every member of the server
+            earned_badges = self.data.get(str(member.id), {}).get("badges", {})
 
             rarity_counts = {rarity: 0 for rarity in RARITY_SCORES}
             score = 0

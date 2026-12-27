@@ -110,6 +110,10 @@ def caught_ids(entry: dict) -> set[int]:
 
 RARITY_EMOJIS = {"bronze": "🥉", "silver": "🥈", "gold": "🥇", "diamond": "💎", "legend": "🌟"}
 
+RARITY_NAMES = {"bronze": "Bronze", "silver": "Argent", "gold": "Or", "diamond": "Diamant", "legend": "Légende"}
+# From the most common to the rarest
+RARITIES = list(RARITY_EMOJIS)
+
 CATEGORIES = ["Pokédex", "Évolutions", "Régions", "Types", "Raretés", "Assiduité", "Secrets"]
 
 
@@ -328,6 +332,11 @@ def _build_badges() -> list[Badge]:
 BADGES = _build_badges()
 BADGES_BY_ID = {badge.id: badge for badge in BADGES}
 TOTAL_BADGES = len(BADGES)
+
+
+def badges_by_rarity(badges: list[Badge]) -> list[Badge]:
+    """From the most common to the rarest, keeping the catalog order within a rarity."""
+    return sorted(badges, key=lambda badge: RARITIES.index(badge.rarity))
 
 
 # ── Daily roll ────────────────────────────────────────────────────────────────

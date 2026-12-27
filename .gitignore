@@ -116,6 +116,7 @@ celerybeat.pid
 *.sage.py
 
 # Environments
+.venv/
 
 # PyCharm projects settings
 .idea/

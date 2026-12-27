@@ -10,38 +10,94 @@ This is a discord chatbot, made in Python, that reacts to some message, and can 
 
 It is open to everyone, to use and modify it.
 
--> [Invite link](https://discordapp.com/oauth2/authorize?&client_id=653563141002756106&scope=bot&permissions=8)
+-> [Invite link](https://discord.com/oauth2/authorize?client_id=653563141002756106&scope=bot&permissions=309305011264)
 
 ## How to contribute
 
-At this time, using:
+You need **Python 3.12 or newer**. The dependencies and their versions are listed in [`requirements.txt`](requirements.txt).
 
-- **python 3.10.2**
-- **pip 21.3.1**
-- **discord.py 2.6.4**
-- **requests 2.32.5**
-- **beautifulsoup4 4.14.3**
-- **pillow 12.0.0**
-- **python-dotenv 1.2.1**
+1. Fork this repository (<https://github.com/NozyZy/Le-ptit-bot/fork>), clone your fork, then install the dependencies:
 
-1. Clone/Fork this repository : <https://github.com/NozyZy/Le-ptit-bot/fork>
-   - All the packages should be in the `venv/Scripts` folder, but if not, thy are quoted above
-2. Make your changes, here are the things you need to know.
-   - The main file is `bot.py`, where every commands and reaction are, you can use and add functions in `functions.py`
-   - in the `on_message(message)` function : - `channel` is thje variable of the channel, use `await channel.send(text)` to send message containing `text` - `Message` is the variable where the content of the message sent is stocked, but in lowercase. Use `message.content` if you want to match the case. - `rdnb` is a random int variable, between 1 and 5, it is used to add probabilities of each reaction to happen (ex : `if rdnb > 3` => 2/5 chance to happen)
-   - To add reactions, take the example inside of the `on_message()` function, here is one :
-
-```python
-if Message.startswith('quoi'):
-   reponses = ['feur', 'hein ?', 'nan laisse', 'oublie', 'rien']
-   await channel.send(random.choice(reponses))
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
-- To add commands, the prexif is set at the beginning of the file (`bot = commands.Bot(command_prefix="--", description="Le p'tit bot !"`), so this is --)
-  Then, use `@bot.command()` to begin a new command, next line has to be `async def command_name(ctx, other_parameters):`, and then the command call will be the prexif, past top the name (so here it'll be `--command_name`)
-- Be creative, and do be affraid to add things in english, even if it's firstly programed for french users, mixity is good !
+2. Create a `.env` file with the token of your own Discord bot, and never commit it. All the *Privileged Gateway Intents* must be enabled in the [Discord developer portal](https://discord.com/developers/applications).
 
-3. When you're done, make a pull request to the `dev_improve` branch of my repository, and hope I'll accept your changes (I'm sure you'll do good stuff that I'll approve !)
+```ini
+DEVELOPMENT_TOKEN=your_token
+```
+
+3. Start the bot in development mode. Without `--dev`, it uses `PRODUCTION_TOKEN` instead.
+
+```bash
+python bot.py --dev
+```
+
+4. Make your changes. Here is where things are:
+
+| File | Content |
+| --- | --- |
+| `bot.py` | Starting point: configuration, errors, loading of the cogs |
+| `cogs/reactions.py` | Reactions to messages |
+| `cogs/moderation.py` | Administration commands (`--clear`, `/ban`, `/collecte`...) |
+| `cogs/outils.py` | Useful commands (`--calcul`, `--poll`, `--crypt`...) |
+| `cogs/fun.py` | Small games, memes and random pictures |
+| `cogs/puissance4.py`, `cogs/quidenous.py`, `cogs/amitie.py` | Games |
+| `cogs/pokemon_starter.py` | Pokémon starters: levels, evolutions, fights |
+| `cogs/pokedex.py` | `/pokedex`, `/badges`, `/badge_leaderboard` |
+| `pokedex_logic.py` | Pokédex and badge rules, without any Discord code |
+| `config.py` | Invite link and permissions, owner |
+| `dico.py` | Dictionary of the bot and its privacy rules |
+| `storage.py` | Safe file writes |
+| `fonctions.py` | Small helper functions |
+| `txt/`, `database/` | Words, sentences and Pokémon data |
+| `shared.py` | Objects shared by several cogs |
+| `tests/` | Unit tests |
+
+### Add a reaction
+
+Reactions are in the `handle_message(bot, message)` function of `cogs/reactions.py`:
+
+- `channel` is the channel of the message, use `await channel.send(text)` to answer
+- `MESSAGE` is the content of the message in lowercase, use `message.content` if you want to match the case
+- `rdnb` is a random integer between 1 and 5, used to make a reaction happen only sometimes (ex: `if rdnb > 3` => 2/5 chance to happen)
+
+```python
+if MESSAGE.startswith("quoi"):
+    reponses = ["feur", "hein ?", "nan laisse", "oublie", "rien"]
+    await channel.send(random.choice(reponses))
+```
+
+### Add a command
+
+Write it in the cog that suits it best. The prefix is `--`, so this command is called with `--hello`:
+
+```python
+@commands.command()
+async def hello(ctx):
+    await ctx.send("Salut !")
+```
+
+Then add it to the list in the `setup(bot)` function at the end of the file. For a slash command, use `@app_commands.command(name="...", description="...")` and `bot.tree.add_command(...)`. In development mode, slash commands are available immediately on all the servers of your bot.
+
+Never call something slow (network, big computation) directly: it freezes the whole bot. Use `await asyncio.to_thread(requests.get, url, timeout=5)` instead.
+
+Be creative, and don't be afraid to add things in English, even if the bot is first made for French users: mixing is good!
+
+### Test and share
+
+```bash
+python -m unittest discover -s tests
+```
+
+The tests also run on every push and pull request. When you're done, open a pull request to the `main` branch, and hope I'll accept your changes (I'm sure you'll do good stuff that I'll approve!)
+
+## Privacy
+
+The bot learns words from messages to fill its dictionary, used by a few games. A word is only saved once two different people have used it, without any link to them, and never from private messages. The administrators of a server can turn this off with `/collecte`.
 
 ## Stats
 

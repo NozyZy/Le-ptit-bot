@@ -147,6 +147,12 @@ class RegisterDailyTest(unittest.TestCase):
         badge = dex.BADGES_BY_ID["type_feu"]
         self.assertEqual(badge.progress(entry, {4, 5, 6, 1}), (3, 10))
 
+    def test_badges_by_rarity(self):
+        ranks = [dex.RARITIES.index(b.rarity) for b in dex.badges_by_rarity(dex.BADGES)]
+        self.assertEqual(len(ranks), dex.TOTAL_BADGES)
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertEqual(set(dex.RARITY_NAMES), set(dex.RARITIES))
+
     def test_badges_are_never_awarded_twice(self):
         self.roll(1)
         result = self.roll(4, day(1))

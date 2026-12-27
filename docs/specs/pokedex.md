@@ -58,9 +58,11 @@ Uniquement pour son propre Pokémon :
 - Boutons ⏮️ ◀️ ▶️ ⏭️, timeout 2 min, seul l'auteur de la commande peut paginer
   (même style que les `discord.ui.View` de `cogs/pokemon_starter.py`).
 
-### 3.4 `/badges [membre] [categorie]`
+### 3.4 `/badges [membre] [categorie] [obtenus]`
 
 - Liste des badges par catégorie (§6), 1 page par catégorie, mêmes boutons.
+- Avec `obtenus:True` : uniquement les badges obtenus, du plus courant au plus rare
+  (`categorie` filtre alors la liste).
 - Badge obtenu : `🥇 **Trilogie** — Compléter une lignée à 3 stades · 12/03/2027`
 - Badge visible pas encore obtenu : `🔒 Trilogie — Compléter une lignée à 3 stades (0/1)`,
   avec la progression quand elle a un sens (ex. `Centurion (42/100)`).
