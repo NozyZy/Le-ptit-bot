@@ -20,13 +20,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt pyflakes
       - name: Check syntax
-        run: python -m compileall -q bot.py config.py dico.py fonctions.py pokedex_logic.py storage.py cogs
+        run: python -m compileall -q bot.py config.py dico.py shared.py fonctions.py pokedex_logic.py storage.py cogs
       - name: Look for undefined names and unused imports
         # Placeholder-less f-strings are harmless, only fail on the rest
         run: |
-          python -m pyflakes bot.py config.py dico.py fonctions.py pokedex_logic.py storage.py cogs > pyflakes.txt || true
+          python -m pyflakes bot.py config.py dico.py shared.py fonctions.py pokedex_logic.py storage.py cogs > pyflakes.txt || true
           ! grep -v "f-string is missing placeholders" pyflakes.txt
       - name: Load the cogs
-        run: python -c "import cogs.pokemon_starter, cogs.pokedex"
+        run: python -m unittest tests.test_cogs -v
       - name: Unit tests
         run: python -m unittest discover -s tests -v

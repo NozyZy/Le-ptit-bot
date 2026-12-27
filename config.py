@@ -5,8 +5,6 @@ BOT_ID = 653563141002756106
 OWNER_ID = 359743894042443776
 
 # Only what the bot really uses, never "administrator".
-# Not included: mention_everyone, only used by the "feur" joke. Add it by hand to the
-# role of the bot on the servers that want it.
 BOT_PERMISSIONS = discord.Permissions(
     view_channel=True,
     send_messages=True,
@@ -18,6 +16,7 @@ BOT_PERMISSIONS = discord.Permissions(
     add_reactions=True,
     manage_messages=True,  # --clear, --crypt, --repeat
     change_nickname=True,  # --rename
+    mention_everyone=True,  # Pokémon reaching level 100. Blocked for all the other messages, see bot.py
 )
 
 INVITE_URL = f"https://discord.com/oauth2/authorize?client_id={BOT_ID}&scope=bot&permissions={BOT_PERMISSIONS.value}"

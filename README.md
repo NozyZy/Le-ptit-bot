@@ -10,7 +10,7 @@ This is a discord chatbot, made in Python, that reacts to some message, and can 
 
 It is open to everyone, to use and modify it.
 
--> [Invite link](https://discord.com/oauth2/authorize?client_id=653563141002756106&scope=bot&permissions=309304880192)
+-> [Invite link](https://discord.com/oauth2/authorize?client_id=653563141002756106&scope=bot&permissions=309305011264)
 
 ## How to contribute
 
@@ -40,7 +40,12 @@ python bot.py --dev
 
 | File | Content |
 | --- | --- |
-| `bot.py` | Reactions to messages, most commands and games |
+| `bot.py` | Starting point: configuration, errors, loading of the cogs |
+| `cogs/reactions.py` | Reactions to messages |
+| `cogs/moderation.py` | Administration commands (`--clear`, `/ban`, `/collecte`...) |
+| `cogs/outils.py` | Useful commands (`--calcul`, `--poll`, `--crypt`...) |
+| `cogs/fun.py` | Small games, memes and random pictures |
+| `cogs/puissance4.py`, `cogs/quidenous.py`, `cogs/amitie.py` | Games |
 | `cogs/pokemon_starter.py` | Pokémon starters: levels, evolutions, fights |
 | `cogs/pokedex.py` | `/pokedex`, `/badges`, `/badge_leaderboard` |
 | `pokedex_logic.py` | Pokédex and badge rules, without any Discord code |
@@ -49,11 +54,12 @@ python bot.py --dev
 | `storage.py` | Safe file writes |
 | `fonctions.py` | Small helper functions |
 | `txt/`, `database/` | Words, sentences and Pokémon data |
+| `shared.py` | Objects shared by several cogs |
 | `tests/` | Unit tests |
 
 ### Add a reaction
 
-Reactions are in the `on_message(message)` function of `bot.py`:
+Reactions are in the `handle_message(bot, message)` function of `cogs/reactions.py`:
 
 - `channel` is the channel of the message, use `await channel.send(text)` to answer
 - `MESSAGE` is the content of the message in lowercase, use `message.content` if you want to match the case
@@ -67,15 +73,15 @@ if MESSAGE.startswith("quoi"):
 
 ### Add a command
 
-The prefix is `--`, so this command is called with `--hello`:
+Write it in the cog that suits it best. The prefix is `--`, so this command is called with `--hello`:
 
 ```python
-@bot.command()
+@commands.command()
 async def hello(ctx):
     await ctx.send("Salut !")
 ```
 
-Use `@bot.tree.command(name="...", description="...")` for a slash command.
+Then add it to the list in the `setup(bot)` function at the end of the file. For a slash command, use `@app_commands.command(name="...", description="...")` and `bot.tree.add_command(...)`. In development mode, slash commands are available immediately on all the servers of your bot.
 
 Never call something slow (network, big computation) directly: it freezes the whole bot. Use `await asyncio.to_thread(requests.get, url, timeout=5)` instead.
 
