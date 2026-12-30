@@ -18,6 +18,7 @@ from discord import app_commands
 from discord.ext import commands
 
 # Local application imports
+from meteo import CREDIT, FightWeather, fetch_fight_weather, fight_weather_text, weather_multiplier
 from storage import atomic_write_json, load_json_safely
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -350,7 +351,7 @@ def ensure_hp_field(entry: dict) -> None:
         entry["HP"] = 0
 
 
-def compute_damage(attacker: dict, defender: dict) -> tuple[int, bool]:
+def compute_damage(attacker: dict, defender: dict, weather: FightWeather | None = None) -> tuple[int, bool]:
     # The defender only matters through the type matchup
     damage_base = (BASE_HP + HP_PER_LEVEL * (attacker["level"] - 1)) * DAMAGE_SHARE_OF_HP
     rng = random.uniform(DMG_MIN_RNG, DMG_MAX_RNG)
@@ -359,6 +360,7 @@ def compute_damage(attacker: dict, defender: dict) -> tuple[int, bool]:
         (attacker["type"], defender["type"]),
         1.0
     )
+    multiplier *= weather_multiplier(weather, attacker["type"])
 
     crit = random.random() < CRIT_CHANCE
     if crit:
@@ -843,10 +845,9 @@ class PokemonStarterCog(commands.Cog):
                 old_bytes = None
                 if old_id:
                     try:
-                        old_bytes = requests.get(
-                            pokemon_artwork_url(old_id),
-                            timeout=5
-                        ).content
+                        old_bytes = (await asyncio.to_thread(
+                            requests.get, pokemon_artwork_url(old_id), timeout=5
+                        )).content
                     except Exception:
                         pass
 
@@ -881,10 +882,9 @@ class PokemonStarterCog(commands.Cog):
 
                 if new_id:
                     try:
-                        new_bytes = requests.get(
-                            pokemon_artwork_url(new_id),
-                            timeout=5
-                        ).content
+                        new_bytes = (await asyncio.to_thread(
+                            requests.get, pokemon_artwork_url(new_id), timeout=5
+                        )).content
                         await channel.send(
                             final_caption,
                             file=discord.File(io.BytesIO(new_bytes), filename="poke_new.png")
@@ -1130,6 +1130,7 @@ class PokemonStarterCog(commands.Cog):
 
     @app_commands.command(name="combat", description="Lancer un combat Pokémon")
     @app_commands.describe(adversaire="Joueur à défier")
+    @app_commands.checks.bot_has_permissions(create_public_threads=True, send_messages_in_threads=True)
     async def combat(self, interaction: discord.Interaction, adversaire: discord.Member):
         guild_id = str(interaction.guild.id)
 
@@ -1256,7 +1257,16 @@ class PokemonStarterCog(commands.Cog):
             color=discord.Color.red()
         )
 
-        vs_image = generate_versus_image(p1, p2)
+        vs_image = await asyncio.to_thread(generate_versus_image, p1, p2)
+        try:
+            weather = await asyncio.to_thread(fetch_fight_weather)
+        except Exception as e:
+            # The weather is only a bonus: never cancel a fight because of it
+            logger.warning(f"Combat sans météo : {e}")
+            weather = None
+        if weather:
+            embed.add_field(name=f"📍 {weather.city} ({weather.country})", value=fight_weather_text(weather))
+            embed.set_footer(text=CREDIT)
         embed.set_image(url="attachment://vs.png")
 
         await thread.send(embed=embed, file=discord.File(vs_image, filename="vs.png"))
@@ -1299,7 +1309,7 @@ class PokemonStarterCog(commands.Cog):
             attack_multiplier = result["attack_multiplier"]
 
             # ───── BASE DAMAGE ─────
-            base_dmg, crit = compute_damage(p_attacker, p_defender)
+            base_dmg, crit = compute_damage(p_attacker, p_defender, weather)
 
             # ───── ESQUIVE ─────
             reaction_time = None

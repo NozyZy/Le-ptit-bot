@@ -5,6 +5,7 @@ No discord import here, so the rules can be unit-tested on their own.
 import datetime
 import json
 import math
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -109,6 +110,10 @@ def caught_ids(entry: dict) -> set[int]:
 # ── Badges ────────────────────────────────────────────────────────────────────
 
 RARITY_EMOJIS = {"bronze": "🥉", "silver": "🥈", "gold": "🥇", "diamond": "💎", "legend": "🌟"}
+
+RARITY_NAMES = {"bronze": "Bronze", "silver": "Argent", "gold": "Or", "diamond": "Diamant", "legend": "Légende"}
+# From the most common to the rarest
+RARITIES = list(RARITY_EMOJIS)
 
 CATEGORIES = ["Pokédex", "Évolutions", "Régions", "Types", "Raretés", "Assiduité", "Secrets"]
 
@@ -330,6 +335,11 @@ BADGES_BY_ID = {badge.id: badge for badge in BADGES}
 TOTAL_BADGES = len(BADGES)
 
 
+def badges_by_rarity(badges: list[Badge]) -> list[Badge]:
+    """From the most common to the rarest, keeping the catalog order within a rarity."""
+    return sorted(badges, key=lambda badge: RARITIES.index(badge.rarity))
+
+
 # ── Daily roll ────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -411,3 +421,73 @@ def register_daily(
         total_badges=len(entry["badges"]),
         new_badges=new_badges,
     )
+
+
+# ── Trades ────────────────────────────────────────────────────────────────────
+
+# Badges about the roll of the day itself: a trade never unlocks them
+ROLL_BADGES = {"live_evolution", "deja_vu", "irony", "twins"}
+
+
+class TradeError(Exception):
+    """The trade is impossible, the message is shown to the players."""
+
+
+def owned_count(caught: dict) -> int:
+    """`count` only counts the rolls, `traded` is what was received minus what was given."""
+    return caught.get("count", 0) + caught.get("traded", 0)
+
+
+def duplicates(entry: dict) -> dict[int, int]:
+    """Pokémon owned at least twice, with the number of copies."""
+    counts = {int(pid): owned_count(caught) for pid, caught in entry.get("caught", {}).items()}
+    return {pid: count for pid, count in sorted(counts.items()) if count >= 2 and pid in SPECIES}
+
+
+def _normalize(name: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", name.strip().casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+_IDS_BY_NAME = {_normalize(sp["name"]): pid for pid, sp in SPECIES.items()}
+
+
+def find_species(text: str) -> int | None:
+    """From a number ('25') or a name, whatever the case and the accents."""
+    text = text.strip()
+    if text.isdecimal():
+        return int(text) if int(text) in SPECIES else None
+    return _IDS_BY_NAME.get(_normalize(text))
+
+
+def _receive(entry: dict, pokemon_id: int, today_str: str) -> list[Badge]:
+    caught = entry["caught"].setdefault(
+        str(pokemon_id), {"count": 0, "first": today_str, "shiny": False, "last": today_str})
+    caught["traded"] = caught.get("traded", 0) + 1
+    ctx = BadgeContext(entry=entry, caught=caught_ids(entry), pokemon_id=pokemon_id)
+    new_badges = [badge for badge in BADGES
+                  if badge.id not in ROLL_BADGES and badge.id not in entry["badges"] and badge.check(ctx)]
+    for badge in new_badges:
+        entry["badges"][badge.id] = today_str
+    return new_badges
+
+
+def trade(data: dict, user_a: str, given_by_a: int, user_b: str, given_by_b: int,
+          today: datetime.date) -> tuple[list[Badge], list[Badge]]:
+    """Swap two duplicates, and return the new badges of A and B.
+
+    Everyone keeps at least one copy, so nobody ever loses a Pokémon of their Pokédex.
+    The copy which leaves is never the shiny one. Raises TradeError without changing anything.
+    """
+    if user_a == user_b or given_by_a == given_by_b:
+        raise TradeError("cet échange ne sert à rien.")
+    for user, given in ((user_a, given_by_a), (user_b, given_by_b)):
+        if given not in duplicates(data.get(user, {})):
+            raise TradeError(f"<@{user}> n'a plus **{SPECIES[given]['name']}** en double.")
+
+    entry_a, entry_b = get_entry(data, user_a), get_entry(data, user_b)
+    for entry, given in ((entry_a, given_by_a), (entry_b, given_by_b)):
+        caught = entry["caught"][str(given)]
+        caught["traded"] = caught.get("traded", 0) - 1
+    today_str = today.isoformat()
+    return _receive(entry_a, given_by_b, today_str), _receive(entry_b, given_by_a, today_str)

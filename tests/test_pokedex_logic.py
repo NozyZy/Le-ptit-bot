@@ -1,5 +1,6 @@
 """Run from the repository root: python -m unittest discover -s tests"""
 import datetime
+import json
 import os
 import sys
 import unittest
@@ -147,10 +148,68 @@ class RegisterDailyTest(unittest.TestCase):
         badge = dex.BADGES_BY_ID["type_feu"]
         self.assertEqual(badge.progress(entry, {4, 5, 6, 1}), (3, 10))
 
+    def test_badges_by_rarity(self):
+        ranks = [dex.RARITIES.index(b.rarity) for b in dex.badges_by_rarity(dex.BADGES)]
+        self.assertEqual(len(ranks), dex.TOTAL_BADGES)
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertEqual(set(dex.RARITY_NAMES), set(dex.RARITIES))
+
     def test_badges_are_never_awarded_twice(self):
         self.roll(1)
         result = self.roll(4, day(1))
         self.assertNotIn("dex_1", badge_ids(result))
+
+
+class TradeTest(unittest.TestCase):
+    def setUp(self):
+        self.data = {}
+        for user, pid in (("1", 25), ("2", 6)):
+            for n in range(2):
+                dex.register_daily(self.data, user, pid, n == 0, day(n))
+
+    def trade(self):
+        return dex.trade(self.data, "1", 25, "2", 6, day(2))
+
+    def test_trade(self):
+        self.trade()
+        for user, given, received in (("1", 25, 6), ("2", 6, 25)):
+            entry = self.data[user]
+            self.assertEqual(dex.caught_ids(entry), {25, 6})
+            self.assertEqual(dex.duplicates(entry), {})
+            self.assertTrue(entry["caught"][str(given)]["shiny"], "le shiny reste chez son propriétaire")
+            self.assertFalse(entry["caught"][str(received)]["shiny"])
+            self.assertEqual(entry["caught"][str(given)]["count"], 2, "count ne compte que les tirages")
+
+    def test_impossible_trade_changes_nothing(self):
+        self.trade()
+        before = json.dumps(self.data)
+        with self.assertRaises(dex.TradeError):
+            self.trade()
+        with self.assertRaises(dex.TradeError):
+            dex.trade(self.data, "1", 25, "inconnu", 6, day(2))
+        self.assertEqual(json.dumps(self.data), before)
+
+    def test_collection_badges_only(self):
+        entry = self.data["1"]
+        entry["caught"].update({str(p): {"count": 1, "first": DAY.isoformat(), "shiny": False}
+                                for p in range(100, 108)})
+        mine, _ = self.trade()
+        ids = {b.id for b in mine}
+        self.assertIn("dex_10", ids)
+        self.assertFalse(ids & dex.ROLL_BADGES)
+
+    def test_deja_vu_still_needs_three_rolls(self):
+        self.trade()
+        result = dex.register_daily(self.data, "1", 6, False, day(3))
+        self.assertNotIn("deja_vu", badge_ids(result))
+        self.assertEqual(result.count, 1)
+
+    def test_find_species(self):
+        self.assertEqual(dex.find_species(" pikachu"), 25)
+        self.assertEqual(dex.find_species("25"), 25)
+        self.assertEqual(dex.find_species("evoli"), 133)
+        self.assertIsNone(dex.find_species("0"))
+        self.assertIsNone(dex.find_species("Agumon"))
 
 
 if __name__ == "__main__":
