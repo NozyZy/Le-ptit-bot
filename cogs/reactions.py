@@ -278,7 +278,9 @@ async def handle_message(bot, message):
 
     # stock file full of insults (yes I know...)
     with open("txt/insultes.txt", "r+", encoding="utf-8") as fichierInsulte:
-        insultes = fichierInsulte.read().split("\n")
+        contenuInsultes = fichierInsulte.read()
+    # Discord refuses empty messages: ignore the empty lines
+    insultes = [line for line in contenuInsultes.split("\n") if line.strip()]
 
     # stock file full of branlettes (yes I know...)
     with open("txt/branlette.txt", "r") as fichierBranlette:
@@ -293,9 +295,11 @@ async def handle_message(bot, message):
         if len(mot) <= 2:
             await channel.send("Sympa l'insulte...")
             return
-        mot = mot + '\n'
-        with open("txt/insultes.txt", "a") as fichierInsulte:
-            fichierInsulte.write(mot)
+        with open("txt/insultes.txt", "a", encoding="utf-8") as fichierInsulte:
+            # Without a line break at the end of the file, the new insult would be glued to the last one
+            if contenuInsultes and not contenuInsultes.endswith("\n"):
+                fichierInsulte.write("\n")
+            fichierInsulte.write(mot + "\n")
         logger.info(f"{user.name} - {message.guild.name} - Nouvelle insulte : {mot}")
         await channel.send("Je retiens...")
 
