@@ -62,6 +62,7 @@ async def help_command(ctx):
         "**--serverInfo** pour connaître les infos du server\n"
         "**--sexe** pour voir la liste des mots déclencheurs\n"
         "**--sexestats** pour voir tes statistiques 🍆\n"
+        "En slash : **/meteo**, **/rappel**, **/rappels**, **/anniversaire**, **/echange**, **/profil**, **/pokedex**\n"
         "Et je risque de réagir à tes messages, parfois de manière... **Inattendue** 😈"
     )
 

@@ -92,13 +92,25 @@ ne doit apparaître. Certaines réactions sont aléatoires : réessaie plusieurs
 - [ ] `/badge_leaderboard`, puis regarde `data/pokedex.json` : seul ton compte y figure
 - [ ] `/combat` contre toi-même : refus
 
+### Météo, rappels, anniversaire, profil
+- [ ] `/meteo ville:Lyon`, puis `ville:Paris, Texas`, puis `ville:zzzzzz` : météo, météo du Texas, « Connais pas »
+- [ ] `/rappel dans:1min texte:test` : ping après une minute. Recommence avec `prive:True`
+- [ ] `/rappel dans:2min texte:reboot`, puis éteins et relance le bot : le rappel arrive quand même
+- [ ] `/rappels` : la liste, puis annule-en un
+- [ ] `/anniversaire definir` à la date du jour : message privé dans les 10 minutes (après 9 h)
+- [ ] `/anniversaire voir`, puis `/anniversaire oublier`
+- [ ] `/meteo ville:Valence` : celle de la Drôme, et l'Espagne dans les suggestions
+- [ ] `/profil`, `/profil membre:` quelqu'un qui n'a jamais joué, puis le bot
+- [ ] `/pokedex filtre:Doublons`, et `/echange` avec toi-même : refus
+
 ### Permissions
 - [ ] Retire « Gérer les messages » au rôle du bot, puis `--clear 1` : il annonce la permission manquante.
       Remets-la ensuite.
 
 ## 4. Ce qu'un seul compte ne permet pas de tester
 
-Il faut une 2e personne pour : une manche de `/quidenous`, le Puissance 4 à deux, `/combat` jusqu'au bout,
+Il faut une 2e personne pour : une manche de `/quidenous`, le Puissance 4 à deux, `/combat` jusqu'au bout
+(avec la météo affichée au début), `/echange`, l'anniversaire enregistré par quelqu'un d'autre,
 le badge Jumeaux, et l'ajout d'un mot au dictionnaire (couvert par `tests/test_dico.py`).
 Dix minutes avec un ami suffisent.
 

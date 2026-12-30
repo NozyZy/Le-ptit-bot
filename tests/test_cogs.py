@@ -24,7 +24,7 @@ asyncio.run(load())
 
 COMMANDS = ("amongus calcul clear crypt dhcp dico game help isPrime master p4 poll presentation prime puissance4 "
             "randint random randomWord repeat serverinfo sexe sync")
-SLASH = ("activity addquidenous amitie ask badge_leaderboard badges ban chat choose_starter collecte combat")
+SLASH = ("meteo rappel rappels anniversaire echange profil activity addquidenous amitie ask badge_leaderboard badges ban chat choose_starter collecte combat")
 
 
 class CogsTest(unittest.TestCase):

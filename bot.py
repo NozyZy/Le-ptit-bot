@@ -131,6 +131,11 @@ EXTENSIONS = (
     "cogs.amitie",
     "cogs.pokemon_starter",
     "cogs.pokedex",
+    "cogs.echange",
+    "cogs.profil",
+    "cogs.meteo",
+    "cogs.rappels",
+    "cogs.anniversaire",
 )
 
 

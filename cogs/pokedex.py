@@ -18,6 +18,7 @@ from pokedex_logic import (
     RollResult,
     badges_by_rarity,
     caught_ids,
+    duplicates,
     get_entry,
     load_pokedex_data,
     register_daily,
@@ -46,6 +47,7 @@ FILTER_CHOICES = [
     app_commands.Choice(name="Capturés", value="caught"),
     app_commands.Choice(name="Manquants", value="missing"),
     app_commands.Choice(name="Shiny", value="shiny"),
+    app_commands.Choice(name="Doublons", value="duplicates"),
 ]
 
 
@@ -179,6 +181,10 @@ class PokedexCog(commands.Cog):
         elif mode == "shiny":
             ids = sorted(shinies)
             color = discord.Color.gold()
+        copies = duplicates(entry) if mode == "duplicates" else {}
+        if mode == "duplicates":
+            ids = list(copies)
+            color = discord.Color.blue()
 
         header = (
             f"**{len(caught)}/{TOTAL_SPECIES}** ({len(caught) / TOTAL_SPECIES * 100:.1f} %)"
@@ -197,7 +203,8 @@ class PokedexCog(commands.Cog):
                 embed.add_field(name="​", value="Rien ici… pour l'instant. Écris `pokémon` pour tirer ton Pokémon du jour !")
             for start in range(0, len(chunk), POKEDEX_COLUMN_SIZE):
                 column = chunk[start:start + POKEDEX_COLUMN_SIZE]
-                embed.add_field(name="​", value="\n".join(dex_line(pid, entry) for pid in column), inline=True)
+                embed.add_field(name="​", value="\n".join(
+                    dex_line(pid, entry) + (f" ×{copies[pid]}" if pid in copies else "") for pid in column), inline=True)
             embed.set_footer(text=f"Page {number}/{len(chunks)}")
             pages.append(embed)
 

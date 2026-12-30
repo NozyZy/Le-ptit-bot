@@ -48,7 +48,10 @@ python bot.py --dev
 | `cogs/puissance4.py`, `cogs/quidenous.py`, `cogs/amitie.py` | Games |
 | `cogs/pokemon_starter.py` | Pokémon starters: levels, evolutions, fights |
 | `cogs/pokedex.py` | `/pokedex`, `/badges`, `/badge_leaderboard` |
-| `pokedex_logic.py` | Pokédex and badge rules, without any Discord code |
+| `cogs/echange.py`, `cogs/profil.py` | `/echange` (Pokédex duplicates), `/profil` |
+| `cogs/meteo.py`, `cogs/rappels.py`, `cogs/anniversaire.py` | `/meteo`, `/rappel`, `/rappels`, `/anniversaire` |
+| `meteo.py` | Weather requests, and effect of the weather on Pokémon fights |
+| `pokedex_logic.py` | Pokédex, badge and trade rules, without any Discord code |
 | `config.py` | Invite link and permissions, owner |
 | `dico.py` | Dictionary of the bot and its privacy rules |
 | `storage.py` | Safe file writes |
@@ -98,6 +101,8 @@ The tests also run on every push and pull request. When you're done, open a pull
 ## Privacy
 
 The bot learns words from messages to fill its dictionary, used by a few games. A word is only saved once two different people have used it, without any link to them, and never from private messages. The administrators of a server can turn this off with `/collecte`.
+
+Reminders are deleted once sent. A birthday is only a day and a month, never shown to anyone else. Another member can register yours: `/anniversaire oublier` deletes it and prevents anyone from adding it again. The cities asked to `/meteo` are sent to [Open-Meteo](https://open-meteo.com/) but never saved.
 
 ## Stats
 

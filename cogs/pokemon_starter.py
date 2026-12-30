@@ -18,6 +18,7 @@ from discord import app_commands
 from discord.ext import commands
 
 # Local application imports
+from meteo import CREDIT, FightWeather, fetch_fight_weather, fight_weather_text, weather_multiplier
 from storage import atomic_write_json, load_json_safely
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -350,7 +351,7 @@ def ensure_hp_field(entry: dict) -> None:
         entry["HP"] = 0
 
 
-def compute_damage(attacker: dict, defender: dict) -> tuple[int, bool]:
+def compute_damage(attacker: dict, defender: dict, weather: FightWeather | None = None) -> tuple[int, bool]:
     # The defender only matters through the type matchup
     damage_base = (BASE_HP + HP_PER_LEVEL * (attacker["level"] - 1)) * DAMAGE_SHARE_OF_HP
     rng = random.uniform(DMG_MIN_RNG, DMG_MAX_RNG)
@@ -359,6 +360,7 @@ def compute_damage(attacker: dict, defender: dict) -> tuple[int, bool]:
         (attacker["type"], defender["type"]),
         1.0
     )
+    multiplier *= weather_multiplier(weather, attacker["type"])
 
     crit = random.random() < CRIT_CHANCE
     if crit:
@@ -1256,6 +1258,15 @@ class PokemonStarterCog(commands.Cog):
         )
 
         vs_image = await asyncio.to_thread(generate_versus_image, p1, p2)
+        try:
+            weather = await asyncio.to_thread(fetch_fight_weather)
+        except Exception as e:
+            # The weather is only a bonus: never cancel a fight because of it
+            logger.warning(f"Combat sans météo : {e}")
+            weather = None
+        if weather:
+            embed.add_field(name=f"📍 {weather.city} ({weather.country})", value=fight_weather_text(weather))
+            embed.set_footer(text=CREDIT)
         embed.set_image(url="attachment://vs.png")
 
         await thread.send(embed=embed, file=discord.File(vs_image, filename="vs.png"))
@@ -1298,7 +1309,7 @@ class PokemonStarterCog(commands.Cog):
             attack_multiplier = result["attack_multiplier"]
 
             # ───── BASE DAMAGE ─────
-            base_dmg, crit = compute_damage(p_attacker, p_defender)
+            base_dmg, crit = compute_damage(p_attacker, p_defender, weather)
 
             # ───── ESQUIVE ─────
             reaction_time = None
